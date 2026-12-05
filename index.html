@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spotify → Navidrome</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <style>
+    #results td { vertical-align: middle; }
+    #results select { max-width: 28rem; }
+    .small-muted { font-size: .85em; color: var(--bs-secondary-color); }
+  </style>
+  <script>
+    // follow OS dark/light preference
+    document.documentElement.dataset.bsTheme =
+      matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  </script>
+</head>
+<body>
+<div class="container py-4">
+  <h1 class="h3 mb-4">Spotify → Navidrome playlist import</h1>
+
+  <div id="alerts"></div>
+
+  <!-- Settings -->
+  <div class="card mb-4">
+    <div class="card-header">1. Settings</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <h2 class="h6">Spotify</h2>
+          <div class="mb-2">
+            <label class="form-label" for="clientId">Client ID</label>
+            <input class="form-control" id="clientId" placeholder="from developer.spotify.com/dashboard">
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="redirectUri">Redirect URI (add this to your Spotify app)</label>
+            <input class="form-control" id="redirectUri" readonly>
+          </div>
+          <button class="btn btn-success" id="spotifyLogin">Connect Spotify</button>
+          <button class="btn btn-outline-secondary d-none" id="spotifyLogout">Disconnect</button>
+          <span id="spotifyStatus" class="ms-2 small-muted">not connected</span>
+        </div>
+        <div class="col-md-6">
+          <h2 class="h6">Navidrome / Subsonic</h2>
+          <div class="mb-2">
+            <label class="form-label" for="ndUrl">Server URL</label>
+            <input class="form-control" id="ndUrl" placeholder="https://music.example.com">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col">
+              <label class="form-label" for="ndUser">Username</label>
+              <input class="form-control" id="ndUser" autocomplete="username">
+            </div>
+            <div class="col">
+              <label class="form-label" for="ndPass">Password</label>
+              <input class="form-control" id="ndPass" type="password" autocomplete="current-password">
+            </div>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="remember">
+            <label class="form-check-label" for="remember">Remember in this browser (stores a salted token, not the password)</label>
+          </div>
+          <button class="btn btn-primary" id="ndTest">Test connection</button>
+          <span id="ndStatus" class="ms-2 small-muted"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Playlist -->
+  <div class="card mb-4">
+    <div class="card-header">2. Spotify playlist</div>
+    <div class="card-body">
+      <div class="input-group">
+        <input class="form-control" id="playlistInput" placeholder="https://open.spotify.com/playlist/… or spotify:playlist:… or ID">
+        <button class="btn btn-primary" id="matchBtn">Fetch &amp; match</button>
+      </div>
+      <div class="progress mt-3 d-none" id="progressWrap" style="height: 1.5rem">
+        <div class="progress-bar" id="progressBar" style="width:0%">0%</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="card mb-4 d-none" id="resultsCard">
+    <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+      <span class="me-auto">3. Review matches — <span id="summary"></span></span>
+      <div class="btn-group btn-group-sm" role="group" id="filters">
+        <button class="btn btn-outline-secondary active" data-filter="all">All</button>
+        <button class="btn btn-outline-success" data-filter="matched">Matched</button>
+        <button class="btn btn-outline-warning" data-filter="uncertain">Uncertain</button>
+        <button class="btn btn-outline-danger" data-filter="missing">Missing</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0" id="results">
+        <thead><tr>
+          <th>#</th><th>Spotify</th><th>Navidrome match</th><th>Score</th><th title="Include in playlist">Add</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card-body border-top">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label" for="plName">Navidrome playlist name</label>
+          <input class="form-control" id="plName">
+        </div>
+        <div class="col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="replaceExisting" checked>
+            <label class="form-check-label" for="replaceExisting">Replace contents if a playlist with this name exists</label>
+          </div>
+        </div>
+        <div class="col-md-3 d-grid">
+          <button class="btn btn-success" id="createBtn">Create playlist</button>
+        </div>
+      </div>
+      <div id="createStatus" class="mt-2"></div>
+    </div>
+  </div>
+
+  <!-- Missing -->
+  <div class="card mb-4 d-none" id="missingCard">
+    <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+      <span class="me-auto">4. Missing tracks (<span id="missingCount">0</span>)</span>
+      <div class="btn-group btn-group-sm">
+        <input type="radio" class="btn-check" name="missingView" id="viewTracks" value="tracks" checked>
+        <label class="btn btn-outline-secondary" for="viewTracks">By track</label>
+        <input type="radio" class="btn-check" name="missingView" id="viewAlbums" value="albums">
+        <label class="btn btn-outline-secondary" for="viewAlbums">By album</label>
+      </div>
+      <button class="btn btn-sm btn-outline-primary" id="copyMissing">Copy</button>
+      <button class="btn btn-sm btn-outline-primary" id="csvMissing">Download CSV</button>
+    </div>
+    <div class="card-body">
+      <textarea class="form-control font-monospace" id="missingText" rows="12" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
